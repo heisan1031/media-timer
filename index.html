@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>メディアタイマー</title>
+<meta name="claude:search" content="子どものゲームや動画の時間を1日ごとに決める、かわいいタイマーアプリ。曜日ごとの基本時間に、宿題や読書などのがんばり項目をチェックすると分数が加算され、ゲームか動画を選んでカウントダウンを始める。きょうりゅうやロケットのキャラクターがリングの上を進み、小さい子向けのひらがなモードもある。保護者は暗証番号付きの設定画面で時間や項目を変えられる、スクリーンタイム管理・ごほうびタイマー型のツール。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="メディアタイマー">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#eaf7ff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 小さな男の子がワクワクする、まるくて元気な見た目。保護者の設定は落ち着いて。
+   IDEA: すごろく。キャラクターがリングの道を進み、がんばると道がのびる。
+   PICTURE: 大きなリング型タイマーと、その上を進むきょうりゅう・ロケットなどのキャラクター。
+   COLOUR and TYPE: 水玉の空色の地、子どもごとのテーマ色、オレンジのごほうび色。読みやすい丸ゴシック（Zen Maru Gothic）。
+   LAYOUT: スマホは縦1列（タイマー→がんばり）、iPad横は左タイマー・右がんばりの2列。 */
+:root{color-scheme:light dark;
+--bg:light-dark(#eaf7ff,#101a33);--dot:light-dark(#d2ebff,#1a2a52);--card:light-dark(#ffffff,#1a2747);--ink:light-dark(#1d2b4f,#f1f5ff);
+--sub:light-dark(#5b6b8c,#aab6d3);--line:light-dark(#d6e6f5,#2c3b62);--soft:light-dark(#f2f8ff,#22325a);
+--kc:#3b82f6;--acc:#ff8a3d;--ok:#22b07d;--warn:#f0506e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+body{font:500 18px/1.55 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;overflow-x:clip;
+background-image:radial-gradient(var(--dot) 3px,transparent 3.5px);background-size:34px 34px;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+svg{display:block}
+.top{display:flex;gap:10px;align-items:center;padding:12px max(4vw,14px)}
+.kids{display:flex;gap:10px;overflow-x:auto;flex:1;padding:4px 2px 8px}
+.kid{flex:none;display:flex;align-items:center;gap:6px;min-height:56px;padding:4px 18px 4px 8px;border-radius:30px;border:3px solid var(--kc);background:var(--card);font-weight:700;font-size:20px;box-shadow:0 4px 0 var(--kc)}
+.kid svg{width:40px;height:40px}
+.kid.on{background:var(--kc);color:#fff}
+.icon{flex:none;width:48px;height:48px;border-radius:50%;border:3px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--sub)}
+.icon svg{width:24px;height:24px}
+main{display:grid;gap:20px;padding:0 max(4vw,14px) 36px;max-width:1240px;margin:0 auto}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.timer{position:sticky;top:12px}}
+.card{background:var(--card);border-radius:30px;padding:22px;border:3px solid var(--line);box-shadow:0 6px 0 var(--line)}
+.timer{display:grid;justify-items:center;gap:12px;text-align:center}
+.date{font-weight:700;font-size:20px;background:var(--soft);padding:4px 18px;border-radius:20px}
+.ring{position:relative;width:min(80vw,390px);aspect-ratio:1}
+.ring>svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:18}
+.track{stroke:var(--soft)}.prog{stroke:var(--kc);stroke-linecap:round;transition:stroke-dashoffset .5s}
+.ring.low .prog{stroke:var(--warn)}
+.rider{position:absolute;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);transition:left .5s,top .5s;filter:drop-shadow(0 3px 0 rgb(0 0 0/.15))}
+.rider svg{width:100%;height:100%}
+.run .rider svg{animation:bob .8s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-12%) rotate(-6deg)}}
+.rt{position:absolute;inset:0;display:grid;place-content:center;gap:2px}
+.remain{font-size:clamp(40px,10.5vw,66px);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.of{color:var(--sub);font-size:17px}
+.state{font-weight:700;font-size:20px;min-height:1.5em}
+.btns{display:grid;gap:14px;width:min(100%,390px)}
+.big{--ac:var(--acc);display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:72px;padding:8px 20px;border:0;border-radius:40px;background:var(--ac);color:#fff;font-size:clamp(20px,5.6vw,25px);font-weight:700;box-shadow:0 6px 0 color-mix(in srgb,var(--ac) 65%,#000)}
+.big span{line-height:1.25;text-align:left}
+.big svg{flex:none;width:46px;height:46px;background:#fff;border-radius:14px;padding:3px}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 color-mix(in srgb,var(--ac) 65%,#000)}
+.big.pause{--ac:var(--kc)}
+.big:disabled{--ac:var(--line);color:var(--sub);box-shadow:none}
+h2{font-size:24px;margin:0 0 10px}
+.row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px 12px;min-height:70px;padding:8px 10px;border-radius:20px;margin-bottom:8px;background:var(--soft)}
+.row.cr{flex-wrap:wrap}.row.cr .nm{flex-basis:8em}.row .nm{flex:1 1 0;font-size:19px;font-weight:700}
+.row .mn{font-weight:700;font-size:21px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row small{display:block;color:var(--sub);font-size:15px;font-weight:500}
+.ic{flex:none;width:44px;height:44px}
+button.row{width:100%;border:3px solid transparent;text-align:left}
+.chk{position:relative;width:56px;height:56px;padding:4px;border:3px dashed var(--sub);border-radius:16px;background:var(--card)}
+.box{position:absolute;right:-10px;bottom:-10px;width:30px;height:30px;border-radius:50%;background:var(--ok);display:none;place-items:center;color:#fff;border:2px solid var(--card)}
+.box svg{width:20px;height:20px}
+.done{background:color-mix(in srgb,var(--ok) 14%,var(--card));border-color:var(--ok)!important}
+.done .chk{border-style:solid;border-color:var(--ok)}.done .box{display:grid;animation:pop .35s}.done .mn{color:var(--ok)}
+@keyframes pop{50%{transform:scale(1.3)}}
+.neg .mn{color:var(--warn)}
+.cnt{display:flex;align-items:center;gap:6px;margin-left:auto}
+.cnt button{width:52px;height:52px;border-radius:50%;border:3px solid var(--line);background:var(--card);font-size:28px;font-weight:700;line-height:1}
+.cnt b{min-width:2ch;text-align:center;font-size:24px}
+.sumrow{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:baseline;padding:10px 10px 0;font-size:21px;font-weight:700}
+.sumrow b{font-size:34px;color:var(--acc);white-space:nowrap}
+.note{color:var(--sub);font-size:15px;margin:6px 10px 0}
+.hist{display:grid;gap:8px}
+.hrow{display:grid;grid-template-columns:6.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:15px}
+.hrow span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{height:16px;border-radius:8px;background:var(--soft);overflow:hidden;display:flex}.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--sub);margin:4px 10px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:4px;vertical-align:-1px}
+.ov{position:fixed;inset:0;background:rgb(10 20 50/.5);display:grid;place-items:center;z-index:20;padding:16px}
+.ov[hidden]{display:none}
+.dlg{background:var(--card);border-radius:30px;padding:24px;width:min(100%,390px);text-align:center;display:grid;gap:14px;justify-items:center}
+.dots{display:flex;justify-content:center;gap:14px}.dots i{width:20px;height:20px;border-radius:50%;border:3px solid var(--sub)}.dots i.f{background:var(--ink);border-color:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+.pad button{min-height:60px;border-radius:18px;border:0;background:var(--soft);font-size:26px;font-weight:700}
+.pad button.s{font-size:17px}
+.err{color:var(--warn);min-height:1.4em;font-weight:700}
+.endchar{width:130px;height:130px;animation:bob 1s ease-in-out infinite alternate}
+.end h2{font-size:34px;margin:0}
+.sheet{background:var(--card);width:min(100%,780px);max-height:92dvh;overflow-y:auto;border-radius:26px;padding:20px;font-size:16px;-webkit-user-select:text;user-select:text}
+.sh{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:-20px;background:var(--card);padding:6px 0 10px;z-index:2}
+.sec{border-top:2px solid var(--line);padding:16px 0;display:grid;gap:12px}
+.sec h3{margin:0;font-size:19px}
+.fld{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.fld>label:first-child{min-width:8em;font-weight:700}
+input[type=text],input[type=number],select{font-size:16px;min-height:44px;border:2px solid var(--line);border-radius:12px;padding:0 10px;background:var(--soft)}
+input[type=number]{width:5.2em;text-align:right}
+select{min-width:7.5em}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:2px solid var(--line);background:var(--soft);font-weight:700}
+.btn.p{background:#3b82f6;border-color:#3b82f6;color:#fff}.btn.d{color:var(--warn);border-color:var(--warn)}
+.it{display:grid;gap:8px;padding:12px;border:2px solid var(--line);border-radius:16px}
+.it .a{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.it input[type=text]{flex:1 1 12em}
+.sw{width:24px;height:24px;accent-color:#3b82f6}
+.pick{display:flex;gap:6px;flex-wrap:wrap}
+.pick button{width:50px;height:50px;border-radius:14px;border:3px solid transparent;background:var(--soft);padding:4px}
+.pick button svg{width:100%;height:100%}
+.pick button.on{border-color:#3b82f6;background:var(--card)}
+.colors button{border-radius:50%;padding:0}
+.colors button.on{border-color:var(--ink)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-weight:700}
+.week input{width:100%;padding:0 4px;text-align:center}
+.week .we{color:var(--warn)}
+.adj{font-size:22px;font-weight:700;min-width:4.5em;text-align:center}
+.help{background:var(--soft);border-radius:14px;padding:12px 14px;font-size:15px;color:var(--sub)}
+.help ol{margin:6px 0 0;padding-left:1.4em}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:14px 22px;border-radius:20px;font-weight:700;font-size:19px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:30;text-align:center;width:max-content;max-width:90vw}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.prog,.toast,.rider{transition:none}.run .rider svg,.endchar,.done .box{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="kids" id="kids"></div>
+  <button class="icon" id="gear" aria-label="設定（保護者用）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<main>
+  <section class="card timer">
+    <div class="date" id="date"></div>
+    <div class="ring" id="ring">
+      <svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="86"/><circle class="prog" id="prog" cx="100" cy="100" r="86" stroke-dasharray="540.4" stroke-dashoffset="0"/></svg>
+      <div class="rt"><div class="remain" id="remain">--:--</div><div class="of" id="of"></div></div>
+      <div class="rider" id="rider"></div>
+    </div>
+    <div class="state" id="state"></div>
+    <div class="btns" id="btns"></div>
+  </section>
+  <section class="card">
+    <h2 id="hCheer"></h2>
+    <div id="items"></div>
+    <div class="sumrow"><span id="hToday"></span><b id="total"></b></div>
+    <p class="note" id="capnote"></p>
+    <h2 style="margin-top:24px" id="hHist"></h2>
+    <div class="hist" id="hist"></div>
+  </section>
+</main>
+
+<div class="ov" id="pinOv" style="z-index:25" hidden><div class="dlg">
+  <h2 id="pinTitle">暗証番号</h2>
+  <div class="dots" id="dots"></div>
+  <div class="err" id="pinErr"></div>
+  <div class="pad" id="pad"></div>
+</div></div>
+
+<div class="ov" id="setOv" hidden><div class="sheet" id="sheet"></div></div>
+
+<div class="ov" id="endOv" hidden><div class="dlg end">
+  <div class="endchar" id="endChar"></div>
+  <h2 id="endTitle"></h2>
+  <p id="endMsg" style="margin:0;font-size:20px"></p>
+  <button class="big" id="endOk">OK</button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const KEY = 'gameTimer.v1';
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad2 = n => String(n).padStart(2, '0');
+const dayKey = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+const parseDay = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const shiftDay = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return dayKey(d); };
+const WD = ['日','月','火','水','木','金','土'], WDH = ['にち','げつ','か','すい','もく','きん','ど'];
+
+// ---------- 絵（すべてこのファイルの中で描いています） ----------
+const D = '#1d2b4f';
+const ICON = {
+  dino: `<path d="M9 31 2 24l9 3z" fill="#5cc26b"/><ellipse cx="21" cy="30" rx="13" ry="10" fill="#5cc26b"/><rect x="28" y="15" width="8" height="15" rx="3" fill="#5cc26b"/><circle cx="35" cy="15" r="9" fill="#5cc26b"/><path d="M12 21l3-6 3 5m1-1 3-6 3 6m1 0 3-5 2 6" fill="#ffd34d"/><rect x="12" y="35" width="6" height="9" rx="3" fill="#47a857"/><rect x="24" y="35" width="6" height="9" rx="3" fill="#47a857"/><circle cx="37" cy="12.5" r="2.2" fill="${D}"/><circle cx="40" cy="18" r="2" fill="#ff9aa8"/><path d="M34 19.5q2.5 2 5 0" stroke="${D}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+  rocket: `<path d="M21 37h6l-3 9z" fill="#ffb627"/><path d="M15 24l-7 9v5l7-4zM33 24l7 9v5l-7-4z" fill="#ff5a5f"/><path d="M24 3c8 6 10 15 10 25v6H14v-6c0-10 2-19 10-25z" fill="#f5f7fc" stroke="${D}" stroke-width="2"/><circle cx="24" cy="18" r="5" fill="#6cc3ff" stroke="${D}" stroke-width="2"/><path d="M14 29h20v5H14z" fill="#ff5a5f"/>`,
+  car: `<path d="M11 22l6-9h14l7 9z" fill="#ff5a5f"/><path d="M15 21l4-6h5v6zM27 21v-6h3.5l4 6z" fill="#d4efff"/><rect x="3" y="21" width="42" height="13" rx="6" fill="#ff5a5f"/><circle cx="42" cy="26" r="2" fill="#ffe066"/><circle cx="14" cy="35" r="6" fill="${D}"/><circle cx="34" cy="35" r="6" fill="${D}"/><circle cx="14" cy="35" r="2.4" fill="#dfe6f2"/><circle cx="34" cy="35" r="2.4" fill="#dfe6f2"/>`,
+  train: `<path d="M15 37l-5 8M33 37l5 8" stroke="${D}" stroke-width="3.5" stroke-linecap="round"/><rect x="8" y="5" width="32" height="33" rx="9" fill="#2f9be4"/><rect x="13" y="10" width="22" height="12" rx="4" fill="#dff1ff"/><rect x="8" y="25" width="32" height="3" fill="#fff"/><circle cx="16" cy="32" r="2.8" fill="#ffe066"/><circle cx="32" cy="32" r="2.8" fill="#ffe066"/>`,
+  robot: `<path d="M24 13V7" stroke="${D}" stroke-width="2.5"/><circle cx="24" cy="6" r="3.5" fill="#ff5a5f"/><rect x="5" y="22" width="5" height="10" rx="2.5" fill="#7d8ca3"/><rect x="38" y="22" width="5" height="10" rx="2.5" fill="#7d8ca3"/><rect x="9" y="13" width="30" height="27" rx="8" fill="#a9b8cc"/><circle cx="18" cy="24" r="5" fill="#fff"/><circle cx="30" cy="24" r="5" fill="#fff"/><circle cx="18" cy="24" r="2.4" fill="${D}"/><circle cx="30" cy="24" r="2.4" fill="${D}"/><rect x="17" y="32" width="14" height="3.5" rx="1.75" fill="${D}"/>`,
+  bear: `<circle cx="12" cy="12" r="7" fill="#c98a5a"/><circle cx="36" cy="12" r="7" fill="#c98a5a"/><circle cx="12" cy="12" r="3.5" fill="#f1d3b3"/><circle cx="36" cy="12" r="3.5" fill="#f1d3b3"/><circle cx="24" cy="27" r="17" fill="#c98a5a"/><ellipse cx="24" cy="32" rx="8" ry="6" fill="#f1d3b3"/><circle cx="17.5" cy="24" r="2.3" fill="${D}"/><circle cx="30.5" cy="24" r="2.3" fill="${D}"/><ellipse cx="24" cy="29.5" rx="3" ry="2.2" fill="${D}"/><path d="M21 34q3 2.5 6 0" stroke="${D}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+  pencil: `<path d="M9 39l4-12L34 6l8 8-21 21z" fill="#ffc83d"/><path d="M34 6l8 8-3 3-8-8z" fill="#ff8a9a"/><path d="M9 39l4-12 8 8z" fill="#f6d7b0"/><path d="M9 39l2-6 4 4z" fill="${D}"/>`,
+  book: `<path d="M5 10c7-3 13-1 19 3v27c-6-4-12-5-19-2z" fill="#4c9be8"/><path d="M43 10c-7-3-13-1-19 3v27c6-4 12-5 19-2z" fill="#86ccff"/>`,
+  star: `<path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z" fill="#ffc83d"/>`,
+  heart: `<path d="M24 42S6 31 6 18a9 9 0 0 1 18-3 9 9 0 0 1 18 3c0 13-18 24-18 24z" fill="#ff6b81"/>`,
+  sun: `<g stroke="#ffb627" stroke-width="3.5" stroke-linecap="round"><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M10 38l4-4M34 14l4-4"/></g><circle cx="24" cy="24" r="10" fill="#ffb627"/>`,
+  box: `<path d="M8 18l6-9h20l6 9z" fill="#f7c48a"/><rect x="8" y="18" width="32" height="22" rx="3" fill="#f0a35e"/><rect x="19" y="23" width="10" height="4" rx="2" fill="#fff"/>`,
+  tooth: `<path d="M14 7c4-2 7 0 10 0s6-2 10 0 6 9 3 16-3 18-6 18-3-10-7-10-4 10-7 10-3-11-6-18 0-14 3-16z" fill="#fff" stroke="#8aa0b8" stroke-width="2"/>`,
+  game: `<rect x="3" y="14" width="42" height="22" rx="11" fill="#8b5cf6"/><path d="M14 20v10M9 25h10" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><circle cx="32" cy="22" r="3" fill="#ffe066"/><circle cx="38" cy="28" r="3" fill="#ff8a9a"/>`,
+  video: `<rect x="3" y="9" width="42" height="30" rx="9" fill="#ef4444"/><path d="M20 16v16l13-8z" fill="#fff"/>`,
+  tablet: `<rect x="8" y="4" width="32" height="40" rx="6" fill="#3d4a5c"/><rect x="11" y="8" width="26" height="30" rx="2" fill="#8fd3ff"/><circle cx="24" cy="41" r="1.6" fill="#fff"/>`
+};
+const svg = k => `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k] || ICON.star}</svg>`;
+const CHARS = [['dino','きょうりゅう'],['rocket','ロケット'],['car','くるま'],['train','でんしゃ'],['robot','ロボット'],['bear','くま']];
+const ITEM_ICONS = ['pencil','book','star','heart','sun','box','tooth'];
+const ACT_ICONS = {game:'#8b5cf6', video:'#ef4444', tablet:'#0ea5e9'};
+const COLORS = ['#3b82f6','#22b07d','#ff8a3d','#8b5cf6','#06b6d4','#ef5da8'];
+
+// ---------- データ ----------
+function newItems() { return [
+  {id: uid(), name: '宿題を先にやった', kana: 'しゅくだいを さきにやった', icon: 'pencil', min: 30, type: 'check', max: 1},
+  {id: uid(), name: '宿題に先生の直しがなかった', kana: 'せんせいの なおしが なかった', icon: 'star', min: 10, type: 'check', max: 1},
+  {id: uid(), name: '本を読んだ（1冊ごと）', kana: 'ほんを よんだ（1さつごと）', icon: 'book', min: 10, type: 'count', max: 3}]; }
+function newChild(n) { return {id: uid(), name: '子ども' + n, color: COLORS[(n - 1) % 6], char: CHARS[(n - 1) % 6][0], hira: false,
+  week: [90, 60, 60, 60, 60, 60, 90], hol: 90, cap: 0, carry: false, carryMax: 30, items: newItems()}; }
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+if (!S || !Array.isArray(S.children) || !S.children.length) S = {pin: null, children: [newChild(1)], days: {}};
+S.days = S.days || {};
+// 前の版のデータを引きつぐ
+for (const c of S.children) {
+  if (!Array.isArray(c.week)) { const b = Number.isFinite(c.base) ? c.base : 60; c.week = [b, b, b, b, b, b, b]; c.hol = b; }
+  if (!Number.isFinite(c.hol)) c.hol = c.week[0];
+  c.char = c.char || 'dino'; c.hira = !!c.hira;
+  for (const it of c.items) { it.kana = it.kana || ''; it.icon = it.icon || 'star'; }
+}
+if (!Array.isArray(S.acts) || !S.acts.length) S.acts = [
+  {id: uid(), name: 'ゲーム', kana: 'ゲーム', icon: 'game', clock: false},
+  {id: uid(), name: 'YouTube', kana: 'どうが', icon: 'video', clock: false}];
+S.sc = S.sc || 'メディアタイマー';
+if (!S.children.some(c => c.id === S.cur)) S.cur = S.children[0].id;
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+let today = dayKey(new Date());
+const child = id => S.children.find(c => c.id === id);
+function rec(cid, day = today, create = true) {
+  if (!S.days[day]) { if (!create) return null; S.days[day] = {}; }
+  let r = S.days[day][cid];
+  if (!r && create) r = S.days[day][cid] = {checks: {}, adj: 0, used: 0, run: null, act: null, by: {}, tot: null, warned: false, hol: false};
+  if (r && !r.by) r.by = {};
+  return r || null;
+}
+const usedSec = r => r.used + (r.run ? (Date.now() - r.run) / 1000 : 0);
+function stopRun(r, capSec) {
+  if (!r.run) return;
+  let e = (Date.now() - r.run) / 1000;
+  if (capSec != null) e = Math.max(0, Math.min(e, capSec - r.used));
+  r.used += e; if (r.act) r.by[r.act] = (r.by[r.act] || 0) + e; r.run = null;
+}
+const baseOf = (c, day, r) => r && r.hol ? c.hol : c.week[parseDay(day).getDay()];
+function carryIn(c, day) {
+  if (!c.carry) return 0;
+  const y = rec(c.id, shiftDay(day, -1), false);
+  if (!y || y.tot == null) return 0;
+  return Math.min(c.carryMax, Math.max(0, Math.floor((y.tot * 60 - usedSec(y)) / 60)));
+}
+function breakdown(c, day = today) {
+  const r = rec(c.id, day), base = baseOf(c, day, r);
+  let sum = base;
+  const parts = c.items.map(it => { const n = Math.min(r.checks[it.id] || 0, it.max || 1); sum += n * it.min; return {it, n}; });
+  const carry = carryIn(c, day);
+  sum = Math.max(0, sum + carry + (r.adj || 0));
+  const raw = sum;
+  if (c.cap > 0) sum = Math.min(sum, c.cap);
+  if (r.tot !== sum) { r.tot = sum; save(); }
+  return {r, base, parts, carry, total: sum, raw};
+}
+
+// ---------- ことば（ひらがなモード） ----------
+const TX = {cheer: ['今日のがんばり','きょうのがんばり'], base: ['基本の時間','きほんのじかん'], holbase: ['休みの日の時間','やすみのひのじかん'],
+  carry: ['きのうの残り','きのうの のこり'], adj: ['おうちの人から','おうちのひとから'], today: ['今日の時間','きょうのじかん'], hist: ['この7日間','この7にちかん'],
+  pause: ['一時停止','いったん とめる'], over: ['今日はおしまい','きょうは おしまい'], none: ['時間がありません','じかんが ないよ'],
+  hint: ['がんばりをチェックしてからスタート！','がんばりを チェックしてね！'], paused: ['一時停止中','いったん とめているよ'],
+  up: ['時間です！','じかんです！'], upMsg: ['今日の時間はおしまい。またあしたね！','きょうの じかんは おしまい。また あしたね！'],
+  ok: ['OK','わかった！'], yay: ['やったね！','やったね！'], left: ['のこり','のこり'], todayIs: ['今日は','きょうは'], start: ['をはじめる','を はじめる'],
+  playing: ['中…','ちゅう…'], five: ['のこり5分です','のこり 5ふん だよ'], stopClock: ['時計のタイマーも止めてね','とけいの タイマーも とめてね'],
+  cap: ['1日の上限までになっています。','1にちの じかんは ここまでだよ。'], times: ['回','かい'], upto: ['最大','さいだい'], each: ['1回','1かい'], other: ['そのほか','そのほか']};
+let H = false;
+const t = k => TX[k][H ? 1 : 0];
+const fun = n => [2, 5, 7, 9].includes(n % 10) ? 'ふん' : 'ぷん';
+function fmtMin(m, hira = H) {
+  const h = Math.floor(m / 60), mm = m % 60;
+  if (hira) return (h ? h + 'じかん' : '') + (mm || !h ? mm + fun(mm) : '');
+  return (h ? h + '時間' : '') + (mm || !h ? mm + '分' : '');
+}
+const sign = m => (m >= 0 ? '+' : '−') + fmtMin(Math.abs(m));
+const fmt = s => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ':' + pad2(m) + ':' + pad2(x) : pad2(m) + ':' + pad2(x); };
+const lbl = o => (H && o.kana ? o.kana : o.name);
+const actColor = a => ACT_ICONS[a.icon] || '#8b5cf6';
+
+// ---------- 音・画面スリープ防止 ----------
+let ac = null, wake = null;
+function audio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; } return ac; }
+function beep(seq) {
+  const a = audio(); if (!a) return;
+  let tt = a.currentTime + 0.05;
+  for (const [f, d] of seq) {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.5, tt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, tt + d);
+    o.connect(g); g.connect(a.destination); o.start(tt); o.stop(tt + d + 0.05); tt += d + 0.08;
+  }
+}
+const chime = () => beep([[880, .25], [660, .35]]);
+const alarm = () => beep([[988, .3], [784, .3], [988, .3], [784, .3], [988, .3], [1319, .6]]);
+const fanfare = () => beep([[523, .1], [659, .1], [784, .1], [1047, .25]]);
+document.addEventListener('pointerdown', audio, {once: true});
+async function keepAwake(on) {
+  try {
+    if (on && !wake && 'wakeLock' in navigator && document.visibilityState === 'visible') { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); }
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch (e) { wake = null; }
+}
+const anyRunning = () => S.children.some(c => { const r = rec(c.id, today, false); return r && r.run; });
+function toast(msg, ms = 2000) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), ms); }
+
+// ---------- メイン画面 ----------
+function render() {
+  const c = child(S.cur); H = c.hira;
+  document.documentElement.style.setProperty('--kc', c.color);
+  $('kids').innerHTML = S.children.map(k => `<button class="kid${k.id === c.id ? ' on' : ''}" style="--kc:${esc(k.color)}" data-kid="${esc(k.id)}">${svg(k.char)}${esc(k.name)}</button>`).join('');
+  const d = parseDay(today);
+  $('date').textContent = H ? `${d.getMonth() + 1}がつ${d.getDate()}にち（${WDH[d.getDay()]}）` : `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
+  $('rider').innerHTML = svg(c.char); $('endChar').innerHTML = svg(c.char);
+  $('hCheer').textContent = t('cheer'); $('hToday').textContent = t('today'); $('hHist').textContent = t('hist');
+  const b = breakdown(c);
+  const tick = '<span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+  let h = `<div class="row"><span class="ic">${svg('sun')}</span><span class="nm">${t(b.r.hol ? 'holbase' : 'base')}</span><span class="mn">${fmtMin(b.base)}</span></div>`;
+  if (b.carry) h += `<div class="row"><span class="ic">${svg('box')}</span><span class="nm">${t('carry')}</span><span class="mn">${sign(b.carry)}</span></div>`;
+  h += b.parts.map(({it, n}) => {
+    const neg = it.min < 0 ? ' neg' : '';
+    if (it.type === 'count') return `<div class="row cr${n ? ' done' : ''}${neg}"><span class="ic">${svg(it.icon)}</span><span class="nm">${esc(lbl(it))}<small>${t('each')} ${sign(it.min)}・${t('upto')}${it.max}${t('times')}</small></span>
+      <span class="cnt"><button data-dec="${esc(it.id)}" aria-label="へらす">−</button><b>${n}</b><button data-inc="${esc(it.id)}" aria-label="ふやす">+</button></span>
+      <span class="mn">${n ? sign(n * it.min) : ''}</span></div>`;
+    return `<button class="row${n ? ' done' : ''}${neg}" data-tog="${esc(it.id)}" aria-pressed="${!!n}"><span class="ic chk">${svg(it.icon)}${tick}</span><span class="nm">${esc(lbl(it))}</span><span class="mn">${sign(it.min)}</span></button>`;
+  }).join('');
+  if (b.r.adj) h += `<div class="row${b.r.adj < 0 ? ' neg' : ''}"><span class="ic">${svg('heart')}</span><span class="nm">${t('adj')}</span><span class="mn">${sign(b.r.adj)}</span></div>`;
+  $('items').innerHTML = h;
+  $('total').textContent = fmtMin(b.total);
+  $('capnote').textContent = c.cap > 0 && b.raw > c.cap ? t('cap') : '';
+  renderHist(c);
+  view(true);
+}
+function renderHist(c) {
+  const rows = [];
+  for (let i = 6; i >= 0; i--) {
+    const k = shiftDay(today, -i), r = rec(c.id, k, false), d = parseDay(k);
+    const tot = r && r.tot != null ? r.tot : 0, used = r ? usedSec(r) : 0, den = Math.max(tot * 60, used, 1);
+    let segs = '', known = 0;
+    if (r) {
+      for (const a of S.acts) { const s = (r.by[a.id] || 0) + (r.run && r.act === a.id ? (Date.now() - r.run) / 1000 : 0); known += s; if (s > 0) segs += `<i style="width:${s / den * 100}%;background:${actColor(a)}"></i>`; }
+      if (r.used - Object.values(r.by).reduce((x, y) => x + y, 0) > 30) segs += `<i style="width:${(used - known) / den * 100}%;background:#9aa9bd"></i>`;
+    }
+    rows.push(`<div class="hrow"><span>${d.getMonth() + 1}/${d.getDate()}（${H ? WDH[d.getDay()] : WD[d.getDay()]}）</span><span class="bar">${segs}</span><span>${r ? Math.round(used / 60) + ' / ' + tot + (H ? fun(tot) : '分') : '—'}</span></div>`);
+  }
+  $('hist').innerHTML = rows.join('') + `<div class="legend">${S.acts.map(a => `<span><i style="background:${actColor(a)}"></i>${esc(lbl(a))}</span>`).join('')}</div>`;
+}
+let lastBtnKey = '';
+function view(force) {
+  const c = child(S.cur), b = breakdown(c), r = b.r;
+  const left = b.total * 60 - usedSec(r);
+  $('remain').textContent = fmt(left);
+  $('of').innerHTML = `${t('left')}<br>（${t('todayIs')} ${fmtMin(b.total)}）`;
+  const frac = b.total ? Math.max(0, Math.min(1, left / (b.total * 60))) : 0;
+  $('prog').setAttribute('stroke-dashoffset', (540.4 * (1 - frac)).toFixed(1));
+  const th = -Math.PI / 2 + 2 * Math.PI * frac;
+  $('rider').style.left = (50 + 43 * Math.cos(th)) + '%'; $('rider').style.top = (50 + 43 * Math.sin(th)) + '%';
+  $('ring').classList.toggle('low', left > 0 && left <= 300);
+  $('ring').classList.toggle('run', !!r.run);
+  const act = S.acts.find(a => a.id === r.act);
+  $('state').textContent = r.run ? (act ? lbl(act) : '') + t('playing') : left <= 0 ? '' : r.used > 0 ? t('paused') : t('hint');
+  const key = [c.id, !!r.run, left <= 0, b.total > 0, H, S.acts.map(a => a.id + a.name + a.kana + a.icon).join()].join('|');
+  if (!force && key === lastBtnKey) return;
+  lastBtnKey = key;
+  $('btns').innerHTML = r.run ? `<button class="big pause" data-stop>${t('pause')}</button>`
+    : left <= 0 ? `<button class="big" disabled>${b.total ? t('over') : t('none')}</button>`
+    : S.acts.map(a => `<button class="big" data-go="${esc(a.id)}" style="--ac:${actColor(a)}">${svg(a.icon)}<span>${esc(lbl(a))}${t('start')}</span></button>`).join('');
+}
+
+// 1秒ごとの見回り（日付の切りかわり・時間切れ・残り5分）
+function tick() {
+  const k = dayKey(new Date());
+  if (k !== today) {
+    for (const c of S.children) { const r = rec(c.id, today, false); if (r && r.run) stopRun(r, breakdown(c).total * 60); }
+    today = k; save(); keepAwake(false); render(); return;
+  }
+  for (const c of S.children) {
+    const r = rec(c.id, today, false); if (!r || !r.run) continue;
+    const tot = breakdown(c).total, left = tot * 60 - usedSec(r);
+    if (left <= 0) {
+      stopRun(r, tot * 60); save(); alarm();
+      const keep = H; H = c.hira;
+      $('endChar').innerHTML = svg(c.char);
+      $('endTitle').textContent = t('up'); $('endMsg').textContent = `${c.name}、${t('upMsg')}`; $('endOk').textContent = t('ok');
+      H = keep; $('endOv').hidden = false;
+      if (!anyRunning()) keepAwake(false);
+      render();
+    } else if (left <= 300 && !r.warned) { r.warned = true; save(); chime(); const keep = H; H = c.hira; toast(`${c.name}、${t('five')}`, 3000); H = keep; }
+  }
+  view(false);
+}
+
+$('kids').addEventListener('click', e => { const b = e.target.closest('[data-kid]'); if (!b) return; S.cur = b.dataset.kid; save(); render(); });
+$('items').addEventListener('click', e => {
+  const c = child(S.cur), r = rec(c.id), el = e.target.closest('[data-tog],[data-inc],[data-dec]'); if (!el) return;
+  const id = el.dataset.tog || el.dataset.inc || el.dataset.dec, it = c.items.find(x => x.id === id); if (!it) return;
+  const n = r.checks[id] || 0;
+  if (el.dataset.tog) r.checks[id] = n ? 0 : 1;
+  else if (el.dataset.inc) r.checks[id] = Math.min(it.max || 1, n + 1);
+  else r.checks[id] = Math.max(0, n - 1);
+  if ((r.checks[id] || 0) > n) { fanfare(); toast(`${t('yay')} ${sign(it.min)}`); }
+  save(); render();
+});
+$('btns').addEventListener('click', e => {
+  const el = e.target.closest('button'); if (!el || el.disabled) return;
+  audio();
+  const c = child(S.cur), r = rec(c.id), b = breakdown(c);
+  if ('stop' in el.dataset) {
+    const a = S.acts.find(x => x.id === r.act);
+    stopRun(r, b.total * 60); if (!anyRunning()) keepAwake(false);
+    if (a && a.clock) toast(t('stopClock'), 4000);
+  } else if (el.dataset.go) {
+    const a = S.acts.find(x => x.id === el.dataset.go); if (!a) return;
+    r.act = a.id; r.run = Date.now(); keepAwake(true); beep([[523, .1], [784, .15]]);
+    if (a.clock) {
+      const mins = Math.max(1, Math.ceil((b.total * 60 - r.used) / 60));
+      setTimeout(() => { try { location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(S.sc) + '&input=text&text=' + mins; } catch (err) {} }, 400);
+    }
+  }
+  save(); render();
+});
+$('endOk').addEventListener('click', () => { $('endOv').hidden = true; });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (anyRunning()) keepAwake(true); tick(); } });
+
+// ---------- 暗証番号 ----------
+let pinMode = null, pinBuf = '', pinFirst = '';
+$('pad').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('') + '<button class="s" data-x="cancel">やめる</button><button data-n="0">0</button><button class="s" data-x="del">1字消す</button>';
+function openPin(mode) {
+  pinMode = mode; pinBuf = ''; pinFirst = '';
+  $('pinTitle').textContent = mode === 'verify' ? '保護者の暗証番号' : '新しい暗証番号（4けた）';
+  $('pinErr').textContent = ''; drawDots(); $('pinOv').hidden = false;
+}
+function drawDots() { $('dots').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < pinBuf.length ? 'f' : ''}"></i>`).join(''); }
+$('pad').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.x === 'cancel') { $('pinOv').hidden = true; return; }
+  if (b.dataset.x === 'del') { pinBuf = pinBuf.slice(0, -1); drawDots(); return; }
+  if (pinBuf.length >= 4) return;
+  pinBuf += b.dataset.n; drawDots();
+  if (pinBuf.length < 4) return;
+  setTimeout(() => {
+    if (pinMode === 'verify') {
+      if (pinBuf === S.pin) { $('pinOv').hidden = true; openSettings(); }
+      else { $('pinErr').textContent = '番号がちがいます'; pinBuf = ''; drawDots(); }
+    } else if (!pinFirst) { pinFirst = pinBuf; pinBuf = ''; $('pinTitle').textContent = 'もう一度入力してください'; drawDots(); }
+    else if (pinFirst === pinBuf) { S.pin = pinBuf; save(); $('pinOv').hidden = true; toast('暗証番号を設定しました'); renderSettings(); }
+    else { $('pinErr').textContent = '1回目と一致しません。最初からどうぞ'; pinFirst = ''; pinBuf = ''; $('pinTitle').textContent = '新しい暗証番号（4けた）'; drawDots(); }
+  }, 150);
+});
+$('gear').addEventListener('click', () => { if (S.pin) openPin('verify'); else openSettings(); });
+
+// ---------- 設定（保護者用・漢字表記） ----------
+let edit = null, delArm = null;
+function openSettings() { edit = S.cur; delArm = null; renderSettings(); $('setOv').hidden = false; }
+function closeSettings() { $('setOv').hidden = true; save(); render(); }
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+function renderSettings() {
+  const c = child(edit) || S.children[0]; edit = c.id;
+  const r = rec(c.id), dow = parseDay(today).getDay();
+  $('sheet').innerHTML = `
+  <div class="sh"><h2 style="margin:0">設定（保護者用）</h2><button class="btn p" data-a="close">閉じる</button></div>
+  <div class="sec"><h3>だれの設定？</h3>
+    <div class="kids" style="flex-wrap:wrap">${S.children.map(k => `<button class="kid${k.id === c.id ? ' on' : ''}" style="--kc:${esc(k.color)}" data-edit="${esc(k.id)}">${svg(k.char)}${esc(k.name)}</button>`).join('')}
+    <button class="btn" data-a="addKid">＋ 子どもを追加</button></div></div>
+  <div class="sec"><h3>${esc(c.name)}の基本設定</h3>
+    <div class="fld"><label for="fName">名前</label><input type="text" id="fName" data-f="name" value="${esc(c.name)}" maxlength="12"></div>
+    <div class="fld"><label for="fHira">ひらがなモード</label><input type="checkbox" class="sw" id="fHira" data-f="hira" ${c.hira ? 'checked' : ''}><span>子ども用の画面をひらがなで表示する</span></div>
+    <div class="fld"><label>キャラクター</label><div class="pick">${CHARS.map(([k, n]) => `<button class="${k === c.char ? 'on' : ''}" data-char="${k}" aria-label="${n}" title="${n}">${svg(k)}</button>`).join('')}</div></div>
+    <div class="fld"><label>色</label><div class="pick colors">${COLORS.map(col => `<button style="background:${col}" class="${col === c.color ? 'on' : ''}" data-color="${col}" aria-label="色"></button>`).join('')}</div></div>
+  </div>
+  <div class="sec"><h3>曜日ごとの基本時間（分）</h3>
+    <div class="week">${WEEK_ORDER.map(i => `<label for="wk${i}" class="${i === 0 || i === 6 ? 'we' : ''}">${WD[i]}${i === dow ? '<br><small>今日</small>' : ''}</label>`).join('')}
+    ${WEEK_ORDER.map(i => `<input type="number" id="wk${i}" data-wk="${i}" inputmode="numeric" min="0" step="5" value="${c.week[i]}">`).join('')}</div>
+    <div class="fld"><label for="fHol">祝日・長期休み</label><input type="number" id="fHol" data-f="hol" inputmode="numeric" min="0" step="5" value="${c.hol}">分 <small style="color:var(--sub)">下の「今日を休みの日あつかい」で使います</small></div>
+    <div class="fld"><label for="fCap">1日の上限</label><input type="number" id="fCap" data-f="cap" inputmode="numeric" min="0" step="5" value="${c.cap}">分 <small style="color:var(--sub)">0 なら上限なし</small></div>
+    <div class="fld"><label for="fCarry">残りの持ち越し</label><input type="checkbox" class="sw" id="fCarry" data-f="carry" ${c.carry ? 'checked' : ''}><span>きのう使わなかった分を今日に足す</span></div>
+    ${c.carry ? `<div class="fld"><label for="fCarryMax">持ち越しの上限</label><input type="number" id="fCarryMax" data-f="carryMax" inputmode="numeric" min="0" step="5" value="${c.carryMax}">分まで</div>` : ''}
+  </div>
+  <div class="sec"><h3>「〜したら○分」の項目</h3>
+    <p class="note" style="margin:0">「チェック」は1日1回、「回数」は本の冊数のように回数分だけ足します。マイナスの分数（例：−10）も使えます。「ひらがな名」はひらがなモードのときに表示されます。</p>
+    ${c.items.map((it, i) => `<div class="it">
+      <div class="a"><input type="text" data-it="${esc(it.id)}" data-k="name" value="${esc(it.name)}" maxlength="30" aria-label="項目名" placeholder="項目名"></div>
+      <div class="a"><input type="text" data-it="${esc(it.id)}" data-k="kana" value="${esc(it.kana)}" maxlength="30" aria-label="ひらがな名" placeholder="ひらがな名（なくてもOK）"></div>
+      <div class="pick">${ITEM_ICONS.map(k => `<button class="${k === it.icon ? 'on' : ''}" data-ii="${esc(it.id)}" data-icon="${k}" aria-label="${k}">${svg(k)}</button>`).join('')}</div>
+      <div class="a"><input type="number" data-it="${esc(it.id)}" data-k="min" inputmode="numeric" step="5" value="${it.min}" aria-label="分">分
+        <select data-it="${esc(it.id)}" data-k="type" aria-label="種類"><option value="check"${it.type === 'check' ? ' selected' : ''}>チェック</option><option value="count"${it.type === 'count' ? ' selected' : ''}>回数</option></select>
+        ${it.type === 'count' ? `最大<input type="number" data-it="${esc(it.id)}" data-k="max" inputmode="numeric" min="1" value="${it.max}" aria-label="最大回数" style="width:4em">回` : ''}</div>
+      <div class="a"><button class="btn" data-up="${i}" aria-label="上へ" ${i ? '' : 'disabled'}>↑</button><button class="btn" data-down="${i}" aria-label="下へ" ${i < c.items.length - 1 ? '' : 'disabled'}>↓</button><button class="btn d" data-del="${esc(it.id)}">${delArm === it.id ? 'もう一度で削除' : '削除'}</button></div>
+    </div>`).join('')}
+    <div class="fld"><button class="btn p" data-a="addItem">＋ 項目を追加</button>${S.children.length > 1 ? '<button class="btn" data-a="copyItems">この項目をほかの子にもコピー</button>' : ''}</div>
+  </div>
+  <div class="sec"><h3>今日だけの調整（${esc(c.name)}）</h3>
+    <div class="fld"><input type="checkbox" class="sw" id="fRHol" data-rh ${r.hol ? 'checked' : ''}><label for="fRHol" style="min-width:0">今日を休みの日あつかいにする（基本 ${c.hol}分）</label></div>
+    <div class="fld"><button class="btn" data-adj="-10">−10分</button><button class="btn" data-adj="-5">−5分</button><span class="adj">${((r.adj || 0) >= 0 ? '+' : '−') + fmtMin(Math.abs(r.adj || 0), false)}</span><button class="btn" data-adj="5">+5分</button><button class="btn" data-adj="10">+10分</button></div>
+    <div class="fld"><span>使った時間：${Math.round(usedSec(r) / 60)}分</span><button class="btn d" data-a="resetUsed">${delArm === 'used' ? 'もう一度で0分にもどす' : '使った時間を0分にもどす'}</button></div>
+  </div>
+  <div class="sec"><h3>使うもの（全員共通）</h3>
+    <p class="note" style="margin:0">ゲームも動画も、同じ「今日の時間」から使います。スタートボタンがこの数だけ並びます。</p>
+    ${S.acts.map(a => `<div class="it">
+      <div class="a"><input type="text" data-ac="${esc(a.id)}" data-k="name" value="${esc(a.name)}" maxlength="16" aria-label="名前"><input type="text" data-ac="${esc(a.id)}" data-k="kana" value="${esc(a.kana)}" maxlength="16" aria-label="ひらがな名" placeholder="ひらがな名"></div>
+      <div class="a"><div class="pick">${Object.keys(ACT_ICONS).map(k => `<button class="${k === a.icon ? 'on' : ''}" data-ai="${esc(a.id)}" data-icon="${k}" aria-label="${k}">${svg(k)}</button>`).join('')}</div>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="sw" data-ac="${esc(a.id)}" data-k="clock" ${a.clock ? 'checked' : ''}>時計アプリのタイマーも動かす</label>
+        ${S.acts.length > 1 ? `<button class="btn d" data-delact="${esc(a.id)}">${delArm === a.id ? 'もう一度で削除' : '削除'}</button>` : ''}</div>
+    </div>`).join('')}
+    <div class="fld"><button class="btn p" data-a="addAct">＋ 使うものを追加</button></div>
+    <div class="fld"><label for="fSc">ショートカット名</label><input type="text" id="fSc" data-g="sc" value="${esc(S.sc)}" maxlength="30"></div>
+    <div class="help"><b>画面を閉じても鳴るタイマーにするには</b>（YouTubeなどiPadで見るもの向け）
+      <ol><li>「ショートカット」アプリで新しいショートカットを作り、名前を上と同じ「${esc(S.sc)}」にする。</li>
+      <li>アクション「タイマーを開始」を追加し、時間に「ショートカットの入力」を入れ、単位を「分」にする。</li>
+      <li>（おまけ）続けて「Appを開く」→ YouTube を追加すると、そのまま動画が開きます。</li>
+      <li>「時計」アプリ → タイマー → 「タイマー終了時」を「再生停止」にすると、時間が来たら動画が止まります。</li>
+      <li>上で「時計アプリのタイマーも動かす」にチェック。一時停止したときは、時計のタイマーも手で止めてください。</li></ol></div>
+  </div>
+  <div class="sec"><h3>暗証番号</h3>
+    <p class="note" style="margin:0">${S.pin ? '設定画面を開くときに暗証番号が必要です。' : 'まだ設定されていません。子どもが設定を変えられないように、設定をおすすめします。'}</p>
+    <div class="fld"><button class="btn p" data-a="setPin">${S.pin ? '暗証番号を変える' : '暗証番号を設定する'}</button>${S.pin ? '<button class="btn" data-a="clearPin">暗証番号をなくす</button>' : ''}</div>
+  </div>
+  ${S.children.length > 1 ? `<div class="sec"><h3>${esc(c.name)}を削除</h3><div class="fld"><button class="btn d" data-a="delKid">${delArm === 'kid' ? 'もう一度押すと削除します' : 'この子を削除'}</button></div></div>` : ''}`;
+}
+$('sheet').addEventListener('change', e => {
+  const c = child(edit), el = e.target, r = rec(c.id);
+  const num = (v, min = -999) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(999, n)) : 0; };
+  if (el.dataset.f) {
+    const f = el.dataset.f;
+    if (f === 'name') c.name = el.value.trim() || '名前なし';
+    else if (f === 'carry' || f === 'hira') c[f] = el.checked;
+    else c[f] = num(el.value, 0);
+  } else if (el.dataset.wk) c.week[Number(el.dataset.wk)] = num(el.value, 0);
+  else if ('rh' in el.dataset) r.hol = el.checked;
+  else if (el.dataset.g === 'sc') S.sc = el.value.trim() || 'メディアタイマー';
+  else if (el.dataset.it) {
+    const it = c.items.find(x => x.id === el.dataset.it); if (!it) return;
+    const k = el.dataset.k;
+    if (k === 'name') it.name = el.value.trim() || '項目';
+    else if (k === 'kana') it.kana = el.value.trim();
+    else if (k === 'type') { it.type = el.value; it.max = it.type === 'count' ? Math.max(2, it.max || 3) : 1; }
+    else if (k === 'max') it.max = Math.max(1, num(el.value, 1));
+    else it.min = num(el.value);
+  } else if (el.dataset.ac) {
+    const a = S.acts.find(x => x.id === el.dataset.ac); if (!a) return;
+    const k = el.dataset.k;
+    if (k === 'clock') a.clock = el.checked; else if (k === 'name') a.name = el.value.trim() || '名前なし'; else a.kana = el.value.trim();
+  } else return;
+  save(); renderSettings();
+});
+$('sheet').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const c = child(edit), d = b.dataset, r = rec(c.id);
+  const arm = key => { if (delArm === key) { delArm = null; return true; } delArm = key; renderSettings(); return false; };
+  if (d.a === 'close') return closeSettings();
+  if (d.edit) { edit = d.edit; delArm = null; }
+  else if (d.color) c.color = d.color;
+  else if (d.char) c.char = d.char;
+  else if (d.ii) { const it = c.items.find(x => x.id === d.ii); if (it) it.icon = d.icon; }
+  else if (d.ai) { const a = S.acts.find(x => x.id === d.ai); if (a) a.icon = d.icon; }
+  else if (d.a === 'addKid') { const k = newChild(S.children.length + 1); Object.assign(k, {week: [...c.week], hol: c.hol, cap: c.cap, carry: c.carry, carryMax: c.carryMax, items: c.items.map(it => ({...it, id: uid()}))}); S.children.push(k); edit = k.id; toast('いまの子の設定をもとに追加しました'); }
+  else if (d.a === 'addItem') c.items.push({id: uid(), name: '新しい項目', kana: '', icon: 'star', min: 10, type: 'check', max: 1});
+  else if (d.a === 'copyItems') { for (const k of S.children) if (k.id !== c.id) k.items = c.items.map(it => ({...it, id: uid()})); toast('ほかの子にコピーしました'); }
+  else if (d.a === 'addAct') S.acts.push({id: uid(), name: '新しいもの', kana: '', icon: 'tablet', clock: false});
+  else if (d.up || d.down) { const i = Number(d.up || d.down), j = d.up ? i - 1 : i + 1; [c.items[i], c.items[j]] = [c.items[j], c.items[i]]; }
+  else if (d.del) { if (!arm(d.del)) return; c.items = c.items.filter(x => x.id !== d.del); }
+  else if (d.delact) { if (!arm(d.delact)) return; S.acts = S.acts.filter(x => x.id !== d.delact); }
+  else if (d.adj) r.adj = Math.max(-999, Math.min(999, (r.adj || 0) + Number(d.adj)));
+  else if (d.a === 'resetUsed') { if (!arm('used')) return; r.used = 0; r.by = {}; r.run = null; r.warned = false; }
+  else if (d.a === 'setPin') return openPin('set');
+  else if (d.a === 'clearPin') { S.pin = null; toast('暗証番号をなくしました'); }
+  else if (d.a === 'delKid') { if (!arm('kid')) return; S.children = S.children.filter(k => k.id !== c.id); edit = S.children[0].id; if (S.cur === c.id) S.cur = edit; }
+  else return;
+  if (!d.del && !d.delact && d.a !== 'resetUsed' && d.a !== 'delKid') delArm = null;
+  save(); renderSettings();
+});
+
+// 古い記録（60日より前）を整理
+for (const k of Object.keys(S.days)) if (k < shiftDay(today, -60)) delete S.days[k];
+save(); render(); setInterval(tick, 1000);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
